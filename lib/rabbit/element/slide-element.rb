@@ -22,6 +22,22 @@ module Rabbit
       include ContainerElement
       include BlockElement
 
+      LAZY_GC_TIMEOUT_MSEC = 1000
+      @lazy_gc_task_id = nil
+      class << self
+        # One pending GC for the whole process, not one per slide:
+        # a page move draws a slide on every canvas (the main window
+        # and the information window's three previews), and each
+        # GC.start is a full GC.
+        def run_lazy_gc
+          @lazy_gc_task_id ||= GLib::Timeout.add(LAZY_GC_TIMEOUT_MSEC) do
+            GC.start
+            @lazy_gc_task_id = nil
+            GLib::Source::REMOVE
+          end
+        end
+      end
+
       attr_accessor :index, :drawing_index, :transition
       def initialize(title_element)
         @index = -1
@@ -128,12 +144,7 @@ module Rabbit
 
       private
       def run_gc
-        lazy_gc_timout_msec = 1000
-        @compressed_gc_task_id ||= GLib::Timeout.add(lazy_gc_timout_msec) do
-          GC.start
-          @compressed_gc_task_id = nil
-          GLib::Source::REMOVE
-        end
+        SlideElement.run_lazy_gc
       end
     end
   end
